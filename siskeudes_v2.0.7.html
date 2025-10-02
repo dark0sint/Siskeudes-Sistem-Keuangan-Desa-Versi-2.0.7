@@ -1,0 +1,201 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Siskeudes Versi 2.0.7 - Sistem Keuangan Desa</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        body { font-family: Arial, sans-serif; margin: 0; padding: 0; background-color: #f4f4f4; }
+        .container { max-width: 1200px; margin: 0 auto; padding: 20px; }
+        .header { background-color: #007bff; color: white; padding: 20px; text-align: center; }
+        .login-form { background: white; padding: 20px; border-radius: 8px; box-shadow: 0 0 10px rgba(0,0,0,0.1); max-width: 400px; margin: 50px auto; }
+        .dashboard { display: none; }
+        .form-group { margin-bottom: 15px; }
+        input, select, button { width: 100%; padding: 10px; margin: 5px 0; border: 1px solid #ddd; border-radius: 4px; }
+        button { background-color: #007bff; color: white; cursor: pointer; }
+        button:hover { background-color: #0056b3; }
+        table { width: 100%; border-collapse: collapse; margin-top: 20px; }
+        th, td { border: 1px solid #ddd; padding: 8px; text-align: left; }
+        th { background-color: #f2f2f2; }
+        .chart-container { width: 100%; height: 300px; margin: 20px 0; }
+        .notification { padding: 10px; background: #d4edda; color: #155724; border: 1px solid #c3e6cb; border-radius: 4px; margin: 10px 0; display: none; }
+    </style>
+</head>
+<body>
+    <div class="header">
+        <h1>Siskeudes Versi 2.0.7</h1>
+        <p>Sistem Keuangan Desa - Pengelolaan Akuntabel dan Real-Time</p>
+    </div>
+
+    <!-- Form Login -->
+    <div id="loginSection" class="container">
+        <div class="login-form">
+            <h2>Login Sistem</h2>
+            <div class="form-group">
+                <label>Username:</label>
+                <input type="text" id="username" placeholder="Masukkan username">
+            </div>
+            <div class="form-group">
+                <label>Password:</label>
+                <input type="password" id="password" placeholder="Masukkan password">
+            </div>
+            <button onclick="login()">Masuk</button>
+            <p style="text-align: center; margin-top: 10px;">Demo: admin / desa2023</p>
+        </div>
+    </div>
+
+    <!-- Dashboard -->
+    <div id="dashboard" class="container dashboard">
+        <div class="notification" id="notification"></div>
+        
+        <!-- Saldo Real-Time -->
+        <div style="background: white; padding: 20px; border-radius: 8px; box-shadow: 0 0 10px rgba(0,0,0,0.1); margin-bottom: 20px;">
+            <h2>Dashboard Keuangan Desa</h2>
+            <p>Saldo Saat Ini: Rp <span id="saldo">0</span></p>
+            <div class="chart-container">
+                <canvas id="transaksiChart"></canvas>
+            </div>
+        </div>
+
+        <!-- Input Transaksi -->
+        <div style="background: white; padding: 20px; border-radius: 8px; box-shadow: 0 0 10px rgba(0,0,0,0.1);">
+            <h3>Tambah Transaksi Baru</h3>
+            <div class="form-group">
+                <label>Jenis:</label>
+                <select id="jenis">
+                    <option value="pemasukan">Pemasukan</option>
+                    <option value="pengeluaran">Pengeluaran</option>
+                </select>
+            </div>
+            <div class="form-group">
+                <label>Kategori:</label>
+                <select id="kategori">
+                    <option value="Dana Desa">Dana Desa</option>
+                    <option value="PAD">PAD (Pendapatan Asli Desa)</option>
+                    <option value="Bantuan">Bantuan Pemerintah</option>
+                    <option value="Lainnya">Lainnya</option>
+                </select>
+            </div>
+            <div class="form-group">
+                <label>Nominal (Rp):</label>
+                <input type="number" id="nominal" placeholder="0">
+            </div>
+            <div class="form-group">
+                <label>Keterangan:</label>
+                <input type="text" id="keterangan" placeholder="Deskripsi transaksi">
+            </div>
+            <button onclick="tambahTransaksi()">Simpan Transaksi</button>
+        </div>
+
+        <!-- Tabel Transaksi -->
+        <div style="background: white; padding: 20px; border-radius: 8px; box-shadow: 0 0 10px rgba(0,0,0,0.1); margin-top: 20px;">
+            <h3>Daftar Transaksi</h3>
+            <button onclick="generateLaporan()">Generate Laporan (Print)</button>
+            <table id="tabelTransaksi">
+                <thead>
+                    <tr>
+                        <th>Tanggal</th>
+                        <th>Jenis</th>
+                        <th>Kategori</th>
+                        <th>Nominal</th>
+                        <th>Keterangan</th>
+                    </tr>
+                </thead>
+                <tbody id="tbodyTransaksi"></tbody>
+            </table>
+        </div>
+
+        <button onclick="logout()" style="margin-top: 20px; background-color: #dc3545;">Logout</button>
+    </div>
+
+    <script>
+        let transaksi = JSON.parse(localStorage.getItem('transaksiSiskeudes')) || [];
+        let saldo = parseInt(localStorage.getItem('saldoSiskeudes')) || 0;
+        let chart;
+
+        function login() {
+            const username = document.getElementById('username').value;
+            const password = document.getElementById('password').value;
+            if (username === 'admin' && password === 'desa2023') {
+                document.getElementById('loginSection').style.display = 'none';
+                document.getElementById('dashboard').style.display = 'block';
+                updateDashboard();
+            } else {
+                alert('Username atau password salah!');
+            }
+        }
+
+        function tambahTransaksi() {
+            const jenis = document.getElementById('jenis').value;
+            const kategori = document.getElementById('kategori').value;
+            const nominal = parseInt(document.getElementById('nominal').value);
+            const keterangan = document.getElementById('keterangan').value;
+            const tanggal = new Date().toLocaleDateString('id-ID');
+
+            if (!nominal || nominal <= 0) {
+                showNotification('Nominal harus lebih dari 0!', 'error');
+                return;
+            }
+
+            transaksi.push({ tanggal, jenis, kategori, nominal, keterangan });
+            if (jenis === 'pemasukan') saldo += nominal;
+            else saldo -= nominal;
+            localStorage.setItem('transaksiSiskeudes', JSON.stringify(transaksi));
+            localStorage.setItem('saldoSiskeudes', saldo.toString());
+
+            document.getElementById('nominal').value = '';
+            document.getElementById('keterangan').value = '';
+            updateDashboard();
+            showNotification('Transaksi berhasil ditambahkan!', 'success');
+        }
+
+        function updateDashboard() {
+            document.getElementById('saldo').textContent = saldo.toLocaleString('id-ID');
+            const tbody = document.getElementById('tbodyTransaksi');
+            tbody.innerHTML = '';
+            transaksi.forEach(t => {
+                const row = tbody.insertRow();
+                row.innerHTML = `<td>${t.tanggal}</td><td>${t.jenis}</td><td>${t.kategori}</td><td>Rp ${t.nominal.toLocaleString('id-ID')}</td><td>${t.keterangan}</td>`;
+            });
+
+            // Update Chart
+            const ctx = document.getElementById('transaksiChart').getContext('2d');
+            if (chart) chart.destroy();
+            const pemasukan = transaksi.filter(t => t.jenis === 'pemasukan').reduce((sum, t) => sum + t.nominal, 0);
+            const pengeluaran = transaksi.filter(t => t.jenis === 'pengeluaran').reduce((sum, t) => sum + t.nominal, 0);
+            chart = new Chart(ctx, {
+                type: 'doughnut',
+                data: {
+                    labels: ['Pemasukan', 'Pengeluaran'],
+                    datasets: [{ data: [pemasukan, pengeluaran], backgroundColor: ['#28a745', '#dc3545'] }]
+                },
+                options: { responsive: true }
+            });
+        }
+
+        function generateLaporan() {
+            window.print();
+        }
+
+        function logout() {
+            document.getElementById('dashboard').style.display = 'none';
+            document.getElementById('loginSection').style.display = 'block';
+            document.getElementById('username').value = '';
+            document.getElementById('password').value = '';
+        }
+
+        function showNotification(message, type) {
+            const notif = document.getElementById('notification');
+            notif.textContent = message;
+            notif.style.background = type === 'success' ? '#d4edda' : '#f8d7da';
+            notif.style.color = type === 'success' ? '#155724' : '#721c24';
+            notif.style.display = 'block';
+            setTimeout(() => notif.style.display = 'none', 3000);
+        }
+
+        // Inisialisasi
+        updateDashboard();
+    </script>
+</body>
+</html>
